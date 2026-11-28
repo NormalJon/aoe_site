@@ -131,3 +131,36 @@
   .dr-vs { flex-direction: row; gap: 12px; min-width: 0; }
   .dr-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 }
+
+/* ---------- whose turn: coloured banner chip, side-coloured frames, "to act" badges ---------- */
+.dr-status { position: relative; border-left-width: 6px; }
+.dr-status.turn-a { border-left-color: var(--s1); background: color-mix(in srgb, var(--s1) 7%, var(--surface)); }
+.dr-status.turn-b { border-left-color: var(--s2); background: color-mix(in srgb, var(--s2) 7%, var(--surface)); }
+.dr-status.turn-both { border-left-color: transparent; border-image: linear-gradient(180deg, var(--s1), var(--s2)) 1; border-radius: 0; }
+.dr-status.mine { animation: dr-glow 1.8s infinite; }
+.dr-status.mine h2 { font-size: 26px; }
+@keyframes dr-glow { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 32px -12px var(--accent); } 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 40px -8px var(--accent); } }
+.dr-turn-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; background: var(--surface-3); color: var(--ink-2); }
+.dr-turn-chip.a { background: var(--s1); color: #fff; } .dr-turn-chip.b { background: var(--s2); color: #fff; }
+.dr-turn-chip.a .dr-side-dot, .dr-turn-chip.b .dr-side-dot { background: #fff; width: 8px; height: 8px; animation: pulse 1.6s infinite; }
+.dr-turn-chip.both { background: linear-gradient(90deg, color-mix(in srgb, var(--s1) 80%, #000) 50%, color-mix(in srgb, var(--s2) 80%, #000) 50%); color: #fff; }
+.dr-status.done .dr-turn-chip { background: var(--good); color: #fff; }
+.dr-team.turn.a { box-shadow: 0 0 0 2px var(--s1), 0 0 28px -10px var(--s1); }
+.dr-team.turn.b { box-shadow: 0 0 0 2px var(--s2), 0 0 28px -10px var(--s2); }
+.badge.dr-toact { border-color: transparent; color: #fff; text-transform: uppercase; letter-spacing: .06em; }
+.badge.dr-toact.a { background: var(--s1); } .badge.dr-toact.b { background: var(--s2); }
+.dr-board.act-a .dr-tile.live { border-color: color-mix(in srgb, var(--s1) 70%, var(--border)); }
+.dr-board.act-b .dr-tile.live { border-color: color-mix(in srgb, var(--s2) 70%, var(--border)); }
+.dr-board.act-a .dr-tile.live:hover { box-shadow: 0 0 0 2px var(--s1); border-color: var(--s1); }
+.dr-board.act-b .dr-tile.live:hover { box-shadow: 0 0 0 2px var(--s2); border-color: var(--s2); }
+.dr-board.act-a .dr-board-head .dr-label { color: var(--s1); } .dr-board.act-b .dr-board-head .dr-label { color: var(--s2); }
+.btn.dr-sound { font-size: 15px; padding: 2px 8px; line-height: 1; }
+
+/* map pictures (assets/maps/<slug>.jpg) on the map tiles; the initials mark stands in when there is none */
+.dr-tile.map { padding-top: 8px; }
+.dr-tile.map .dr-map-pic { width: 128px; max-width: 100%; height: 72px; object-fit: cover; border-radius: 6px; box-shadow: 0 0 0 1px var(--border); }
+.dr-tile.map .dr-mark { width: 128px; max-width: 100%; height: 72px; font-size: 20px; border-radius: 6px; }
+.dr-tile.banned .dr-map-pic { filter: grayscale(1); }
+
+/* confetti canvas */
+.dr-confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1000; }

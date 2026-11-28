@@ -20,6 +20,56 @@ const storage = store => ({
   del(k) { try { store.removeItem(k); } catch { /* ignore */ } },
 });
 const ls = storage(localStorage), ss = storage(sessionStorage);
+const SOUND_KEY = 'forge-draft-sound';
+
+/* map pictures: assets/maps/<slug>.jpg when the file exists, else the initials mark; one probe per map per page load */
+export const mapSlug = m => m.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const mapPics = {};
+function mapPic(m, mark) {
+  const slug = mapSlug(m);
+  if (mapPics[slug] === false) return mark;
+  const img = el('img', { class: 'dr-map-pic', src: `assets/maps/${slug}.jpg`, alt: '', loading: 'lazy', onLoad: () => { mapPics[slug] = true; }, onError: () => { mapPics[slug] = false; img.replaceWith(mark); } });
+  return img;
+}
+
+/* sound cues: synthesized with the Web Audio API (no audio files); browsers allow sound only after a user gesture */
+let audioCtx = null;
+const soundOn = () => ls.get(SOUND_KEY, true) !== false;
+function unlockAudio() { try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch { /* no audio here */ } }
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+document.addEventListener('keydown', unlockAudio, { capture: true });
+function chime(kind = 'turn') {
+  if (!soundOn() || !audioCtx || audioCtx.state !== 'running') return;
+  const notes = kind === 'win' ? [[523, 0], [659, .12], [784, .24], [1047, .38]] : kind === 'game' ? [[659, 0], [523, .14]] : [[587, 0], [880, .13]];
+  const t0 = audioCtx.currentTime + .02, tail = kind === 'win' ? .5 : .3;
+  for (const [f, dt] of notes) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0, t0 + dt); g.gain.linearRampToValueAtTime(.18, t0 + dt + .015); g.gain.exponentialRampToValueAtTime(.0001, t0 + dt + tail);
+    o.start(t0 + dt); o.stop(t0 + dt + tail + .05);
+  }
+}
+
+/* confetti: a short canvas burst in the winner's colour; big = the series is decided (rains from the top) */
+const sideColors = side => { const cs = getComputedStyle(document.documentElement); return [cs.getPropertyValue(side === 'a' ? '--s1' : '--s2').trim() || '#4a7fc6', cs.getPropertyValue('--accent').trim() || '#d9a84a', '#ffffff']; };
+function confetti({ colors, big = false }) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'); cv.className = 'dr-confetti'; document.body.append(cv);
+  const ctx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
+  const n = big ? 240 : 100, life = big ? 4200 : 2200, rnd = Math.random;
+  const ps = Array.from({ length: n }, () => big
+    ? { x: W * rnd(), y: -H * .3 * rnd() - 10, vx: (rnd() - .5) * 4 * dpr, vy: (2 + rnd() * 3) * dpr }
+    : { x: W * .5 + (rnd() - .5) * W * .3, y: H * .4, vx: (rnd() - .5) * 16 * dpr, vy: -(6 + rnd() * 12) * dpr });
+  for (const p of ps) Object.assign(p, { w: (6 + rnd() * 6) * dpr, h: (3 + rnd() * 4) * dpr, r: rnd() * Math.PI, vr: (rnd() - .5) * .3, c: colors[Math.floor(rnd() * colors.length)] });
+  const t0 = performance.now();
+  const tick = now => {
+    const t = now - t0; ctx.clearRect(0, 0, W, H); ctx.globalAlpha = Math.max(0, Math.min(1, (life - t) / 600));
+    for (const p of ps) { p.vy += .22 * dpr; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); }
+    if (t < life) requestAnimationFrame(tick); else cv.remove();
+  };
+  requestAnimationFrame(tick);
+}
 
 async function companion() { try { return await getJSON('local/config', { ttl: 60e3 }); } catch { return null; } }
 async function localJSON(path, body, token) {
@@ -190,7 +240,7 @@ async function lobby(app, route) {
 async function room(app, store, route) {
   setTitle('Draft');
   const holder = el('div'); app.append(holder); holder.append(skeleton(6, { height: 22 }));
-  const ui = { selected: [], busy: false, error: null, timer: null, editName: null, nameDraft: '', copied: false, onStorage: null, onVis: null };
+  const ui = { selected: [], busy: false, error: null, timer: null, editName: null, nameDraft: '', copied: false, onStorage: null, onVis: null, seenGames: null, seenWinner: false, turnKey: null };
   let doc = null, st = null;
 
   async function load() {
@@ -235,6 +285,16 @@ async function room(app, store, route) {
   function draw() {
     clear(holder);
     const c = st.config, step = st.step, g = st.current;
+    /* a result that just landed gets confetti; a turn that just came to this screen gets a chime (not on the first draw) */
+    const actingSides = step ? (step.by === 'both' ? step.waiting : [step.by]) : [];
+    const mineNow = actingSides.some(s => mine(s) && (!store.hotseat || viewer() === s));
+    const turnKey = !step ? 'done' : store.hotseat ? actingSides.join('') : mineNow ? 'me' : 'them';   // hot seat: chime when the screen passes over
+    if (ui.seenGames !== null) {
+      if (st.winner && !ui.seenWinner) { confetti({ colors: sideColors(st.winner), big: true }); chime('win'); }
+      else if (st.games.length > ui.seenGames) { confetti({ colors: sideColors(st.games.at(-1).winner) }); chime('game'); }
+      else if (turnKey !== ui.turnKey && (store.hotseat || mineNow)) chime('turn');
+    }
+    ui.seenGames = st.games.length; ui.seenWinner = !!st.winner; ui.turnKey = turnKey;
     /* head */
     const title = c.title || `${name('a')} vs ${name('b')}`;
     const sub = `${c.preset !== 'custom' ? D.PRESET[c.preset].label : `Best of ${c.bestOf} · custom script`} · first to ${D.needWins(c)}${store.hotseat ? ' · hot seat on this screen' : ` · code ${store.code}`}`;
@@ -254,14 +314,19 @@ async function room(app, store, route) {
       }
       headActions.append(el('button', { class: 'btn sm', type: 'button', title: inviteUrl(), onClick: async () => { ui.copied = await copyText(inviteUrl()); draw(); setTimeout(() => { ui.copied = false; draw(); }, 2000); } }, ui.copied ? 'Link copied' : 'Copy invite link'));
     }
+    headActions.append(el('button', { class: 'btn sm ghost dr-sound', type: 'button', 'aria-pressed': String(soundOn()), title: soundOn() ? 'Sound cues on · click to mute' : 'Sound cues off · click to turn on', onClick: () => { ls.set(SOUND_KEY, !soundOn()); unlockAudio(); draw(); if (soundOn()) setTimeout(() => chime('turn'), 50); } }, soundOn() ? '🔔' : '🔕'));
     holder.append(pageHead(title, sub, headActions));
+    if (!store.hotseat) document.title = `${mineNow ? '▶ Your turn · ' : ''}${document.title.replace(/^▶ Your turn · /, '')}`;
     if (ui.error) holder.append(el('div', { class: 'error-box', role: 'alert', style: { marginBottom: '12px' } }, el('strong', {}, 'Not accepted'), ui.error));
     if (st.skipped.length) holder.append(notice(el('strong', {}, `${st.skipped.length} action(s) in the log were skipped as illegal; `), 'the rest of the state is derived without them.'));
 
     holder.append(timelineEl());
     holder.append(statusEl());
     holder.append(el('div', { class: 'dr-teams' }, teamPanel('a'), vsEl(), teamPanel('b')));
-    holder.append(boardEl());
+    const board = boardEl();
+    if (board && actingSides.length === 1) board.classList.add(`act-${actingSides[0]}`);
+    else if (board && actingSides.length > 1) { const w = actingSides.filter(s => mine(s) && (!store.hotseat || viewer() === s)); if (w.length === 1) board.classList.add(`act-${w[0]}`); }
+    holder.append(board);
     holder.append(el('div', { class: 'grid main-side', style: { marginTop: '16px', alignItems: 'start' } }, gamesCard(), activityCard()));
     holder.append(footEl());
   }
@@ -285,6 +350,7 @@ async function room(app, store, route) {
   function statusEl() {
     const step = st.step, g = st.current;
     let h, sub, cls = '';
+    const turnSide = step ? (step.by === 'both' ? (step.waiting.length === 1 ? step.waiting[0] : 'both') : step.by) : st.winner;
     if (!step) { h = `${name(st.winner)} wins the series ${st.score.a}–${st.score.b}`; sub = `${st.games.length} game${st.games.length === 1 ? '' : 's'} played · best of ${st.config.bestOf}`; cls = 'done'; }
     else {
       const who = step.by === 'both' ? null : step.by;
@@ -303,7 +369,8 @@ async function room(app, store, route) {
         default: h = step.type; sub = '';
       }
     }
-    return el('div', { class: `dr-status ${cls}` }, el('h2', {}, h), el('div', { class: 'dr-status-sub' }, sub));
+    const chip = !step ? `${name(st.winner)} wins` : cls === 'mine' ? 'Your turn' : turnSide === 'both' ? 'Both players' : `${name(turnSide)} to act`;
+    return el('div', { class: `dr-status ${cls} ${turnSide ? `turn-${turnSide}` : ''}` }, el('span', { class: `dr-turn-chip ${turnSide || ''}` }, turnSide && turnSide !== 'both' ? el('span', { class: `dr-side-dot ${turnSide}` }) : null, chip), el('h2', {}, h), el('div', { class: 'dr-status-sub' }, sub));
   }
 
   /* ---------- team panels ---------- */
@@ -332,7 +399,7 @@ async function room(app, store, route) {
       if (!store.hotseat && !viewer() && !doc.seats?.[side]) head.append(el('button', { class: 'btn sm', type: 'button', style: { marginLeft: 'auto' }, disabled: ui.busy ? true : null, onClick: () => run(() => store.join(side)) }, 'Join this seat'));
       else if (!store.hotseat && !isYou) head.append(el('span', { class: 'muted small', style: { marginLeft: 'auto' } }, doc.seats?.[side] ? 'seated' : 'open seat'));
     }
-    if (step && step.waiting.includes(side) && !st.winner) head.append(el('span', { class: 'dr-turn', title: 'to act' }));
+    if (step && step.waiting.includes(side) && !st.winner) head.append(el('span', { class: 'dr-turn', title: 'to act' }), el('span', { class: `badge dr-toact ${side}` }, 'to act'));
     const body = el('div', { class: 'dr-team-body' }, head);
     const row = (label, content) => el('div', { class: 'dr-row' }, el('span', { class: 'dr-row-label' }, label), el('div', { class: 'dr-row-items' }, content));
 
@@ -391,7 +458,7 @@ async function room(app, store, route) {
         const ok = open.includes(m);
         let tag = banBy ? `banned by ${name(banBy)}` : playedIn ? `played in game ${playedIn.n}` : pick ? `picked by ${name(pick.by)}` : step.type === 'game_map' && !series.includes(m) ? 'not in the series pool' : '';
         return el('button', { type: 'button', class: `dr-tile map ${banBy ? 'banned' : ''} ${pick && step.type !== 'game_map' ? 'picked' : ''} ${!ok ? 'off' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct ? true : null, title: tag || m,
-          onClick: () => act({ t: step.type, side: actor, value: m }) }, mapMark(m), el('span', { class: 'nm' }, m), tag ? el('span', { class: 'tag' }, tag) : null);
+          onClick: () => act({ t: step.type, side: actor, value: m }) }, mapPic(m, mapMark(m)), el('span', { class: 'nm' }, m), tag ? el('span', { class: 'tag' }, tag) : null);
       });
       return el('div', { class: 'dr-board card' }, head(step.type === 'game_map' ? `Maps for game ${g.n}` : 'Map pool', step.type === 'map_ban' ? 'click a map to ban it' : step.type === 'map_pick' ? 'click a map to pick it into the series pool' : `${name(actor)} picks (${g.mapWhy})`), !canAct ? waitingNote() : null, el('div', { class: 'dr-grid maps' }, tiles));
     }
