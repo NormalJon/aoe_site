@@ -29,7 +29,7 @@ export const PRESETS = [
     script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
   { key: 'bo7', label: 'Best of 7', bestOf: 7, blurb: '1 map ban each, no map picks (the 7 maps left are the pool and a coin flip decides who picks the game-1 map), 3 civ bans each.',
     script: 'map_ban:a map_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
-  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then the players alternate 14 civ picks, a pool of 7 each; per game the two civs come from your pool.',
+  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then the players alternate 14 civ picks, a pool of 7 each; per game the two civs come from your pool, and a civ you have played is out for the rest of the series.',
     script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b' },
 ];
 export const PRESET = Object.fromEntries(PRESETS.map(p => [p.key, p]));
@@ -75,9 +75,10 @@ export function makeConfig({ preset = 'pools', bestOf, script, mapPool, names, s
   if (pool.length - bans < 1) throw new Error('the bans would empty the map pool');
   const poolPicks = { a: steps.filter(s => s.type === 'civ_pick' && s.by === 'a').length, b: steps.filter(s => s.type === 'civ_pick' && s.by === 'b').length };
   const bansAgainst = { a: steps.filter(s => s.type === 'civ_ban' && s.by === 'b').length, b: steps.filter(s => s.type === 'civ_ban' && s.by === 'a').length };
-  for (const s of ['a', 'b']) {
-    if (bansAgainst[s] > CIV_IDS.length - 2) throw new Error('the bans would leave a player fewer than two civilizations');
+  for (const s of ['a', 'b']) {   // a played civ is out for the rest of the series, so the last possible game still needs two civs
+    if (CIV_IDS.length - bansAgainst[s] - (bo - 1) < 2) throw new Error('the bans would leave a player without two civilizations for the last game');
     if (poolPicks[s] + bansAgainst[s] > CIV_IDS.length) throw new Error('a player cannot fill a pool that large after the bans against them');
+    if (poolPicks[s] && poolPicks[s] < bo + 1) throw new Error(`a pool of ${poolPicks[s]} runs out: a played civ is out for the rest of the series, so a best of ${bo} needs at least ${bo + 1} civs per pool`);
   }
   for (const s of ['a', 'b']) if (poolPicks[s] === 1) throw new Error('a civ pool needs at least two civs (each game needs two picks)');
   if (!['a', 'b', 'coin'].includes(first)) throw new Error('first must be a, b or coin');
@@ -116,8 +117,10 @@ export function availableMaps(st) {
 export const bannedFor = (st, side, civ) => st.civBans[other(side)].includes(civ);
 export const isBanned = (st, civ) => st.civBans.a.includes(civ) || st.civBans.b.includes(civ);   // banned by either side
 export const bannedBy = (st, civ) => (st.civBans.a.includes(civ) ? 'a' : st.civBans.b.includes(civ) ? 'b' : null);
-/** May `side` bring `civ` to a game? Not banned for them, and inside the side's pool when the draft built one. */
-export const civAllowed = (st, side, civ) => !!CIVS[civ] && !bannedFor(st, side, civ) && (!st.pools[side].length || st.pools[side].includes(civ));
+/** The game in which `side` already played `civ` in this series, if any: a played civ is out for the rest of the series (a sniped one is not). */
+export const playedIn = (st, side, civ) => st.games.find(x => x.played?.[side] === civ) || null;
+/** May `side` bring `civ` to a game? Not banned for them, not played by them yet, and inside the side's pool when the draft built one. */
+export const civAllowed = (st, side, civ) => !!CIVS[civ] && !bannedFor(st, side, civ) && !playedIn(st, side, civ) && (!st.pools[side].length || st.pools[side].includes(civ));
 export const civsFor = (st, side) => CIV_IDS.filter(c => civAllowed(st, side, c));
 /** The civ `side` plays in game g once the opponent has sniped: the one of the pair that was not removed. */
 /** A blind choice that is in but blanked by the server (the other side has not answered yet). Truthy, never a civ id. */

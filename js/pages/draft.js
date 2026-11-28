@@ -179,7 +179,7 @@ async function lobby(app, route) {
     return card('How a series runs', el('ol', { class: 'dr-rules' },
       el('li', {}, el('strong', {}, 'Draft. '), 'The two sides alternate through the script: map bans, map picks, civ bans and, if the format has them, civ pool picks. A civ ban removes that civilization from the other player only; map bans count for both. A coin flip from the seed decides who starts unless you set it.'),
       el('li', {}, el('strong', {}, 'Map. '), 'Game 1 is played on the first map picked in the draft (the page says who picked it); when the draft picks no maps, a coin flip from the seed names who picks it from the pool. From game 2 on, the loser of the previous game picks from the unplayed maps; the last map left is assigned by itself.'),
-      el('li', {}, el('strong', {}, 'Two civs. '), 'Both players pick two civilizations, blind, from everything the opponent has not banned for them (or from their pool). Both pairs are revealed together.'),
+      el('li', {}, el('strong', {}, 'Two civs. '), 'Both players pick two civilizations, blind, from everything the opponent has not banned for them (or from their pool). A civ you have already played in this series is out for you. Both pairs are revealed together.'),
       el('li', {}, el('strong', {}, 'Snipe. '), 'Each player removes one of the opponent\'s two, blind. Everyone plays the civ that is left. A sniped civ can be picked again in a later game.'),
       el('li', {}, el('strong', {}, 'Result. '), 'Either player enters who won. The score updates and the next game starts with the map pick, until one side has the wins the best-of needs.')), { level: 3 });
   }
@@ -352,7 +352,7 @@ async function room(app, store, route) {
     body.append(row('Maps', picks.length ? picks : el('span', { class: 'muted small' }, st.script.some(s => s.type === 'map_pick' && s.by === side) ? 'no picks yet' : 'no map picks in this format')));
     const bans = [...st.mapBans[side].map(m => mapTag(m, { strike: true })), ...st.civBans[side].map(civ => civTag(civ, { strike: true, tag: `for ${name(D.other(side))}` }))];
     body.append(row('Bans', bans.length ? bans : el('span', { class: 'muted small' }, 'none yet')));
-    if (st.pools[side].length || st.script.some(s => s.type === 'civ_pick' && s.by === side)) body.append(row('Civ pool', st.pools[side].length ? st.pools[side].map(civ => civTag(civ)) : el('span', { class: 'muted small' }, 'empty')));
+    if (st.pools[side].length || st.script.some(s => s.type === 'civ_pick' && s.by === side)) body.append(row('Civ pool', st.pools[side].length ? st.pools[side].map(civ => { const pg = D.playedIn(st, side, civ); return civTag(civ, pg ? { strike: true, tag: `played G${pg.n}` } : {}); }) : el('span', { class: 'muted small' }, 'empty')));
     const played = st.games.map(x => x.played?.[side]).filter(Boolean);
     if (played.length) body.append(row('Played', played.map((civ, i) => civTag(civ, { tag: `G${st.games[i].n}`, cls: st.games[i].winner === side ? 'won' : 'lost' }))));
     return el('section', { class: `dr-team ${side} ${isYou || acting ? 'you' : ''} ${step?.waiting.includes(side) ? 'turn' : ''}` }, body);
@@ -419,7 +419,8 @@ async function room(app, store, route) {
       const sel = ui.selected;
       const tiles = D.CIV_IDS.map(civ => {
         const ok = D.civAllowed(st, side, civ), byOpp = D.bannedFor(st, side, civ), on = sel.includes(civ);
-        const tag = byOpp ? `banned for you by ${name(D.other(side))}` : !ok ? 'not in your pool' : st.games.some(x => x.snipes[D.other(side)] === civ) ? 'sniped before · allowed' : st.civBans[side].includes(civ) ? `you banned it for ${name(D.other(side))}` : '';
+        const pg = D.playedIn(st, side, civ);
+        const tag = byOpp ? `banned for you by ${name(D.other(side))}` : pg ? `played in game ${pg.n} · out for the series` : !ok ? 'not in your pool' : st.games.some(x => x.snipes[D.other(side)] === civ) ? 'sniped before · allowed' : st.civBans[side].includes(civ) ? `you banned it for ${name(D.other(side))}` : '';
         return civTile(civ, { cls: `${byOpp ? 'banned' : ''} ${!ok ? 'off' : ''} ${on ? 'sel' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, pressed: on,
           onClick: () => { if (on) ui.selected = sel.filter(c => c !== civ); else ui.selected = [...sel.slice(-1), civ]; draw(); } });
       });
