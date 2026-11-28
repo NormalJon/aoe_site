@@ -177,9 +177,9 @@ async function lobby(app, route) {
   }
   function rulesCard() {
     return card('How a series runs', el('ol', { class: 'dr-rules' },
-      el('li', {}, el('strong', {}, 'Draft. '), 'The two sides alternate through the script: map bans, map picks, civ bans and, if the format has them, civ pool picks. A coin flip from the seed decides who starts unless you set it.'),
+      el('li', {}, el('strong', {}, 'Draft. '), 'The two sides alternate through the script: map bans, map picks, civ bans and, if the format has them, civ pool picks. A civ ban removes that civilization from the other player only; map bans count for both. A coin flip from the seed decides who starts unless you set it.'),
       el('li', {}, el('strong', {}, 'Map. '), 'Game 1 is played on the first map picked in the draft (the page says who picked it); when the draft picks no maps, a coin flip from the seed names who picks it from the pool. From game 2 on, the loser of the previous game picks from the unplayed maps; the last map left is assigned by itself.'),
-      el('li', {}, el('strong', {}, 'Two civs. '), 'Both players pick two civilizations, blind, from everything that is not banned (or from their pool). Both pairs are revealed together.'),
+      el('li', {}, el('strong', {}, 'Two civs. '), 'Both players pick two civilizations, blind, from everything the opponent has not banned for them (or from their pool). Both pairs are revealed together.'),
       el('li', {}, el('strong', {}, 'Snipe. '), 'Each player removes one of the opponent\'s two, blind. Everyone plays the civ that is left. A sniped civ can be picked again in a later game.'),
       el('li', {}, el('strong', {}, 'Result. '), 'Either player enters who won. The score updates and the next game starts with the map pick, until one side has the wins the best-of needs.')), { level: 3 });
   }
@@ -294,7 +294,7 @@ async function room(app, store, route) {
       switch (step.type) {
         case 'map_ban': h = 'Ban a map'; sub = `${turnTxt} · ${D.openMaps(st).length} maps open`; break;
         case 'map_pick': h = 'Pick a map'; sub = `${turnTxt} · picked maps form the series pool`; break;
-        case 'civ_ban': h = 'Ban a civilization'; sub = `${turnTxt} · bans apply to both players`; break;
+        case 'civ_ban': h = 'Ban a civilization'; sub = `${turnTxt} · a civ ban hits the other player only`; break;
         case 'civ_pick': h = 'Pick a civilization for your pool'; sub = `${turnTxt} · ${name(who)}'s pool: ${st.pools[who].length} so far`; break;
         case 'game_map': h = `Game ${g.n} · pick the map`; sub = `${turnTxt} (${g.mapWhy}) · ${D.availableMaps(st).length} maps available`; break;
         case 'game_civs': h = `Game ${g.n} · pick two civilizations`; sub = `${g.map} · ${turnTxt}`; break;
@@ -350,7 +350,7 @@ async function room(app, store, route) {
     // draft results of this side
     const picks = st.mapPicks.filter(p => p.by === side).map(p => mapTag(p.map, { tag: st.games.find(x => x.map === p.map) ? `G${st.games.find(x => x.map === p.map).n}` : g?.map === p.map ? `G${g.n}` : null }));
     body.append(row('Maps', picks.length ? picks : el('span', { class: 'muted small' }, st.script.some(s => s.type === 'map_pick' && s.by === side) ? 'no picks yet' : 'no map picks in this format')));
-    const bans = [...st.mapBans[side].map(m => mapTag(m, { strike: true })), ...st.civBans[side].map(civ => civTag(civ, { strike: true }))];
+    const bans = [...st.mapBans[side].map(m => mapTag(m, { strike: true })), ...st.civBans[side].map(civ => civTag(civ, { strike: true, tag: `for ${name(D.other(side))}` }))];
     body.append(row('Bans', bans.length ? bans : el('span', { class: 'muted small' }, 'none yet')));
     if (st.pools[side].length || st.script.some(s => s.type === 'civ_pick' && s.by === side)) body.append(row('Civ pool', st.pools[side].length ? st.pools[side].map(civ => civTag(civ)) : el('span', { class: 'muted small' }, 'empty')));
     const played = st.games.map(x => x.played?.[side]).filter(Boolean);
@@ -397,14 +397,19 @@ async function room(app, store, route) {
     }
     /* civ bans and pool picks */
     if (step.type === 'civ_ban' || step.type === 'civ_pick') {
+      const opp = D.other(actor);
       const tiles = D.CIV_IDS.map(civ => {
-        const banBy = D.bannedBy(st, civ);
+        const byMe = st.civBans[actor].includes(civ), byOpp = st.civBans[opp].includes(civ);   // a ban hits the other player only
         const inPool = st.pools.a.includes(civ) ? 'a' : st.pools.b.includes(civ) ? 'b' : null;
-        const ok = step.type === 'civ_ban' ? !banBy && !inPool : !banBy && !st.pools[actor].includes(civ);
-        const tag = banBy ? `banned by ${name(banBy)}` : inPool ? `${name(inPool)}'s pool` : '';
-        return civTile(civ, { cls: `${banBy ? 'banned' : ''} ${inPool ? `pool-${inPool}` : ''} ${!ok ? 'off' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, onClick: () => act({ t: step.type, side: actor, value: civ }) });
+        const banning = step.type === 'civ_ban';
+        const ok = banning ? !byMe && !inPool : !byOpp && !st.pools[actor].includes(civ);
+        const tag = banning
+          ? (byMe ? `${name(actor)} banned it for ${name(opp)}` : byOpp ? `banned for ${name(actor)} · can still be banned back` : inPool ? `${name(inPool)}'s pool` : '')
+          : (byOpp ? `banned for ${name(actor)}` : byMe ? `banned for ${name(opp)} · still open to ${name(actor)}` : inPool ? `${name(inPool)}'s pool` : '');
+        const banned = banning ? byMe : byOpp;
+        return civTile(civ, { cls: `${banned ? 'banned' : ''} ${inPool ? `pool-${inPool}` : ''} ${!ok ? 'off' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, onClick: () => act({ t: step.type, side: actor, value: civ }) });
       });
-      return el('div', { class: 'dr-board card' }, head('Civilizations', step.type === 'civ_ban' ? 'click a civilization to ban it for both players' : `click a civilization to add it to ${name(actor)}'s pool`), !canAct ? waitingNote() : null, el('div', { class: 'dr-grid' }, tiles));
+      return el('div', { class: 'dr-board card' }, head('Civilizations', step.type === 'civ_ban' ? `click a civilization to ban it for ${name(opp)} (${name(actor)} may still play it)` : `click a civilization to add it to ${name(actor)}'s pool`), !canAct ? waitingNote() : null, el('div', { class: 'dr-grid' }, tiles));
     }
     /* two civs, blind */
     if (step.type === 'game_civs') {
@@ -413,9 +418,9 @@ async function room(app, store, route) {
       if (g.civs[side]) return el('div', { class: 'dr-board card' }, head(`Game ${g.n} · two civilizations`), notice(el('strong', {}, 'Your pair is in: '), g.civs[side].map(civName).join(' + '), store.hotseat ? ` · now pass the screen to ${name(D.other(side))} (switch "Acting as").` : ` · waiting for ${name(D.other(side))}.`));
       const sel = ui.selected;
       const tiles = D.CIV_IDS.map(civ => {
-        const ok = D.civAllowed(st, side, civ), banBy = D.bannedBy(st, civ), on = sel.includes(civ);
-        const tag = banBy ? `banned by ${name(banBy)}` : !ok ? 'not in your pool' : st.games.some(x => x.snipes[D.other(side)] === civ) ? 'sniped before · allowed' : '';
-        return civTile(civ, { cls: `${banBy ? 'banned' : ''} ${!ok ? 'off' : ''} ${on ? 'sel' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, pressed: on,
+        const ok = D.civAllowed(st, side, civ), byOpp = D.bannedFor(st, side, civ), on = sel.includes(civ);
+        const tag = byOpp ? `banned for you by ${name(D.other(side))}` : !ok ? 'not in your pool' : st.games.some(x => x.snipes[D.other(side)] === civ) ? 'sniped before · allowed' : st.civBans[side].includes(civ) ? `you banned it for ${name(D.other(side))}` : '';
+        return civTile(civ, { cls: `${byOpp ? 'banned' : ''} ${!ok ? 'off' : ''} ${on ? 'sel' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, pressed: on,
           onClick: () => { if (on) ui.selected = sel.filter(c => c !== civ); else ui.selected = [...sel.slice(-1), civ]; draw(); } });
       });
       const lock = el('div', { class: 'dr-lock' }, el('span', {}, sel.length ? ['Selected: ', ...sel.map(c => civTag(c))] : el('span', { class: 'muted' }, 'Select two civilizations')),

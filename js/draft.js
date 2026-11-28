@@ -73,9 +73,12 @@ export function makeConfig({ preset = 'pools', bestOf, script, mapPool, names, s
   if (pool.length < 2) throw new Error('the map pool needs at least two maps');
   if (bans + picks > pool.length) throw new Error(`the script bans or picks ${bans + picks} maps but the pool has ${pool.length}`);
   if (pool.length - bans < 1) throw new Error('the bans would empty the map pool');
-  const civBans = steps.filter(s => s.type === 'civ_ban').length;
   const poolPicks = { a: steps.filter(s => s.type === 'civ_pick' && s.by === 'a').length, b: steps.filter(s => s.type === 'civ_pick' && s.by === 'b').length };
-  if (civBans + poolPicks.a + poolPicks.b > CIV_IDS.length - 2) throw new Error('too many civ bans and pool picks for the number of civilizations');
+  const bansAgainst = { a: steps.filter(s => s.type === 'civ_ban' && s.by === 'b').length, b: steps.filter(s => s.type === 'civ_ban' && s.by === 'a').length };
+  for (const s of ['a', 'b']) {
+    if (bansAgainst[s] > CIV_IDS.length - 2) throw new Error('the bans would leave a player fewer than two civilizations');
+    if (poolPicks[s] + bansAgainst[s] > CIV_IDS.length) throw new Error('a player cannot fill a pool that large after the bans against them');
+  }
   for (const s of ['a', 'b']) if (poolPicks[s] === 1) throw new Error('a civ pool needs at least two civs (each game needs two picks)');
   if (!['a', 'b', 'coin'].includes(first)) throw new Error('first must be a, b or coin');
   return {
@@ -109,10 +112,12 @@ export function availableMaps(st) {
   const left = pool.filter(m => !played.includes(m));
   return left.length ? left : pool;
 }
-export const isBanned = (st, civ) => st.civBans.a.includes(civ) || st.civBans.b.includes(civ);
+/** Civ bans are per player: a ban by one side removes that civilization from the OTHER side only. */
+export const bannedFor = (st, side, civ) => st.civBans[other(side)].includes(civ);
+export const isBanned = (st, civ) => st.civBans.a.includes(civ) || st.civBans.b.includes(civ);   // banned by either side
 export const bannedBy = (st, civ) => (st.civBans.a.includes(civ) ? 'a' : st.civBans.b.includes(civ) ? 'b' : null);
-/** May `side` bring `civ` to a game? Not banned, and inside the side's pool when the draft built one. */
-export const civAllowed = (st, side, civ) => !!CIVS[civ] && !isBanned(st, civ) && (!st.pools[side].length || st.pools[side].includes(civ));
+/** May `side` bring `civ` to a game? Not banned for them, and inside the side's pool when the draft built one. */
+export const civAllowed = (st, side, civ) => !!CIVS[civ] && !bannedFor(st, side, civ) && (!st.pools[side].length || st.pools[side].includes(civ));
 export const civsFor = (st, side) => CIV_IDS.filter(c => civAllowed(st, side, c));
 /** The civ `side` plays in game g once the opponent has sniped: the one of the pair that was not removed. */
 /** A blind choice that is in but blanked by the server (the other side has not answered yet). Truthy, never a civ id. */
@@ -158,12 +163,12 @@ export function check(st, action) {
     case 'map_ban': case 'map_pick': return openMaps(st).includes(v) ? null : 'that map is not open';
     case 'civ_ban':
       if (!CIVS[v]) return 'unknown civilization';
-      if (isBanned(st, v)) return 'already banned';
+      if (st.civBans[action.side].includes(v)) return 'you already banned that civilization';
       if (st.pools.a.includes(v) || st.pools.b.includes(v)) return 'already picked into a pool';
       return null;
     case 'civ_pick':
       if (!CIVS[v]) return 'unknown civilization';
-      if (isBanned(st, v)) return 'that civilization is banned';
+      if (bannedFor(st, action.side, v)) return 'that civilization is banned for you';
       if (st.pools[action.side].includes(v)) return 'already in your pool';
       return null;
     case 'game_map': return availableMaps(st).includes(v) ? null : 'that map is not available for this game';
@@ -190,7 +195,7 @@ function apply(st, action) {
   if (st.phase === 'draft') {
     if (t === 'map_ban') { st.mapBans[side].push(value); say(`${nm[side]} banned ${value}`); }
     else if (t === 'map_pick') { st.mapPicks.push({ map: value, by: side }); say(`${nm[side]} picked ${value}`); }
-    else if (t === 'civ_ban') { st.civBans[side].push(value); say(`${nm[side]} banned ${CIVS[value].name}`); }
+    else if (t === 'civ_ban') { st.civBans[side].push(value); say(`${nm[side]} banned ${CIVS[value].name} for ${nm[other(side)]}`); }
     else if (t === 'civ_pick') { st.pools[side].push(value); say(`${nm[side]} added ${CIVS[value].name} to their pool`); }
     st.index++;
     if (st.index >= st.script.length) { say('Draft complete'); startGame(st); } else st.step = computeStep(st);
