@@ -29,8 +29,8 @@ export const PRESETS = [
     script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
   { key: 'bo7', label: 'Best of 7', bestOf: 7, blurb: '1 map ban each, no map picks (the 7 maps left are the pool and a coin flip decides who picks the game-1 map), 3 civ bans each.',
     script: 'map_ban:a map_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
-  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then each player picks a pool of 4 civs; per game the two civs come from your pool.',
-    script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b' },
+  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then the players alternate 14 civ picks, a pool of 7 each; per game the two civs come from your pool.',
+    script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b' },
 ];
 export const PRESET = Object.fromEntries(PRESETS.map(p => [p.key, p]));
 
