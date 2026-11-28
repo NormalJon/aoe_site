@@ -63,7 +63,7 @@ export function hashSeed(str) {   // FNV-1a, 32 bit
 export const coin = (seed, salt = '') => ((hashSeed(`${seed}|${salt}`) >>> 7) & 1 ? 'b' : 'a');
 
 /* ---------- config ---------- */
-export function makeConfig({ preset = 'bo3', bestOf, script, mapPool, names, seed, first = 'coin', title } = {}) {
+export function makeConfig({ preset = 'pools', bestOf, script, mapPool, names, seed, first = 'coin', title } = {}) {
   const p = PRESET[preset] || PRESETS[0];
   const steps = parseScript(script ?? p.script);
   const pool = [...new Set((mapPool || DEFAULT_POOL).map(m => String(m).trim()).filter(Boolean))];

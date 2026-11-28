@@ -84,7 +84,7 @@ async function lobby(app, route) {
   setTitle('Draft');
   const cfg = await companion();
   const saved = ls.get(SETUP_KEY, {});
-  const setup = { preset: 'bo3', names: { a: 'Player 1', b: 'Player 2' }, first: 'coin', pool: [...D.DEFAULT_POOL], script: null, title: '', ...saved, names: { ...{ a: 'Player 1', b: 'Player 2' }, ...(saved.names || {}) } };
+  const setup = { preset: 'pools', names: { a: 'Player 1', b: 'Player 2' }, first: 'coin', pool: [...D.DEFAULT_POOL], script: null, title: '', ...saved, names: { ...{ a: 'Player 1', b: 'Player 2' }, ...(saved.names || {}) } };
   const ui = { error: null, busy: false, joinCode: String(route.query.code || ''), extraMap: '' };
   const holder = el('div'); app.append(holder);
   const scriptFor = () => setup.script ?? (D.PRESET[setup.preset] || D.PRESETS[0]).script;
