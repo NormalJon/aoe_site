@@ -269,7 +269,7 @@ function teamProduction(d) {
       const segs = roles.map(r => [r, sum(tp.map(p => p.replay.timeline[String(b)]?.[r] || 0))]).filter(([, n]) => n > 0);
       const total = sum(segs.map(([, n]) => n));
       bars.append(el('div', { class: 'stackrow' }, el('span', { class: 'lbl' }, `${b}–${b + 5} min`),
-        el('div', { class: 'stack' }, segs.map(([r, n]) => bindTooltip(el('span', { class: 'seg', style: { width: `${(100 * n / maxB).toFixed(1)}%`, background: ROLE_COLORS[r] }, tabindex: 0 }), () => ttRows(`${b}–${b + 5} min`, [{ label: r, value: String(n), color: ROLE_COLORS[r] }])))),
+        el('div', { class: 'rolebar' }, segs.map(([r, n]) => bindTooltip(el('span', { style: { width: `${(100 * n / maxB).toFixed(1)}%`, background: ROLE_COLORS[r] }, tabindex: 0 }), () => ttRows(`${b}–${b + 5} min`, [{ label: r, value: String(n), color: ROLE_COLORS[r] }])))),
         el('span', { class: 'val' }, String(total))));
     }
     compGrid.append(card(`Team ${i + 1} military production`, el('div', {}, bars.children.length ? bars : emptyState('No replay data for this team.'),

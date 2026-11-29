@@ -450,9 +450,10 @@ table.unit-matrix tr.total td { border-top: 2px solid var(--axis); }
 .stackbars { display: grid; gap: 6px; }
 .stackrow { display: grid; grid-template-columns: 86px 1fr 40px; gap: 10px; align-items: center; font-size: 13px; }
 .stackrow .lbl { color: var(--muted); font-variant-numeric: tabular-nums; }
-.stackrow .stack { display: flex; gap: 2px; height: 14px; }
-.stackrow .stack > * { margin-top: 0; }   /* .stack is also the vertical-spacing helper (.stack > * + *): keep the segments on one line */
-.stackrow .seg { display: block; height: 100%; border-radius: 3px; min-width: 2px; }
+/* A horizontal bar of role segments. It has its own class names on purpose: .stack is the vertical-spacing helper and .seg the segmented control, and both used to leak into these bars. */
+.rolebar { display: flex; gap: 2px; height: 14px; }
+.rolebar.slim { height: 12px; margin-top: 4px; }
+.rolebar > span { display: block; height: 100%; border-radius: 3px; min-width: 2px; }
 .stackrow .val { color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
 .bo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; font-size: 13px; }
 .bo-item { display: flex; gap: 8px; padding: 2px 6px; border-radius: 5px; }

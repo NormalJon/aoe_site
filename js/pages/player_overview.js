@@ -225,7 +225,7 @@ function playstyleCard(player) {
       el('dt', {}, 'Military share of spend'), el('dd', {}, fmt.pct(m.mil_share, 0)),
       el('dt', {}, 'APM (replay)'), el('dd', {}, fmt.int(m.apm)));
     const comp = Object.entries(d.composition || {});
-    const compBar = comp.length ? el('div', {}, el('div', { class: 'stack', style: { display: 'flex', gap: '2px', height: '12px', marginTop: '4px' } }, comp.map(([r, pct]) => bindTooltip(el('span', { class: 'seg', style: { display: 'block', width: `${pct}%`, background: ROLE_COLORS[r] || 'var(--de-emphasis)', borderRadius: '3px' }, tabindex: 0 }), () => ttRows('Army composition', [{ label: r, value: `${pct}%`, color: ROLE_COLORS[r] }])))),
+    const compBar = comp.length ? el('div', {}, el('div', { class: 'rolebar slim' }, comp.map(([r, pct]) => bindTooltip(el('span', { style: { width: `${pct}%`, background: ROLE_COLORS[r] || 'var(--de-emphasis)' }, tabindex: 0 }), () => ttRows('Army composition', [{ label: r, value: `${pct}%`, color: ROLE_COLORS[r] }])))),
       el('div', { class: 'legend', style: { marginTop: '6px' } }, comp.map(([r, pct]) => el('span', { class: 'key' }, el('i', { class: 'rect', style: { '--c': ROLE_COLORS[r] || 'var(--de-emphasis)' } }), `${r} ${pct}%`)))) : null;
     body.append(el('div', { class: 'grid cols-2', style: { gap: '12px' } }, el('div', {}, el('div', { class: 'muted small', style: { marginBottom: '4px' } }, 'Medians over analysed games'), kv), el('div', {}, el('div', { class: 'muted small' }, 'Army composition (all military queued)'), compBar || emptyState('—'))));
     const actions = el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', marginTop: '10px', flexWrap: 'wrap' } });
