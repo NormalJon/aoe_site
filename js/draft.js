@@ -29,7 +29,7 @@ export const PRESETS = [
     script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
   { key: 'bo7', label: 'Best of 7', bestOf: 7, blurb: '1 map ban each, no map picks (the 7 maps left are the pool and a coin flip decides who picks the game-1 map), 3 civ bans each.',
     script: 'map_ban:a map_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b' },
-  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then the players alternate 14 civ picks, a pool of 7 each; per game the two civs come from your pool, and a civ you have played is out for the rest of the series.',
+  { key: 'pools', label: 'Bo5 · civ pools', bestOf: 5, blurb: 'Like best of 5, then the players alternate 14 civ picks, a pool of 7 each, and a civ in one pool is closed to the other player; per game the two civs come from your pool, and a civ you have played is out for the rest of the series.',
     script: 'map_ban:a map_ban:b map_pick:a map_pick:b map_pick:a map_pick:b map_pick:a map_pick:b civ_ban:a civ_ban:b civ_ban:a civ_ban:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b civ_pick:a civ_pick:b' },
 ];
 export const PRESET = Object.fromEntries(PRESETS.map(p => [p.key, p]));
@@ -77,7 +77,8 @@ export function makeConfig({ preset = 'pools', bestOf, script, mapPool, names, s
   const bansAgainst = { a: steps.filter(s => s.type === 'civ_ban' && s.by === 'b').length, b: steps.filter(s => s.type === 'civ_ban' && s.by === 'a').length };
   for (const s of ['a', 'b']) {   // a played civ is out for the rest of the series, so the last possible game still needs two civs
     if (CIV_IDS.length - bansAgainst[s] - (bo - 1) < 2) throw new Error('the bans would leave a player without two civilizations for the last game');
-    if (poolPicks[s] + bansAgainst[s] > CIV_IDS.length) throw new Error('a player cannot fill a pool that large after the bans against them');
+    const o = s === 'a' ? 'b' : 'a';   // a civ in one pool is closed to the other player
+    if (poolPicks[s] + poolPicks[o] + bansAgainst[s] > CIV_IDS.length) throw new Error('a player cannot fill a pool that large after the bans against them and the other pool');
     if (poolPicks[s] && poolPicks[s] < bo + 1) throw new Error(`a pool of ${poolPicks[s]} runs out: a played civ is out for the rest of the series, so a best of ${bo} needs at least ${bo + 1} civs per pool`);
   }
   for (const s of ['a', 'b']) if (poolPicks[s] === 1) throw new Error('a civ pool needs at least two civs (each game needs two picks)');
@@ -173,6 +174,7 @@ export function check(st, action) {
       if (!CIVS[v]) return 'unknown civilization';
       if (bannedFor(st, action.side, v)) return 'that civilization is banned for you';
       if (st.pools[action.side].includes(v)) return 'already in your pool';
+      if (st.pools[other(action.side)].includes(v)) return 'that civilization is already in the other pool';
       return null;
     case 'game_map': return availableMaps(st).includes(v) ? null : 'that map is not available for this game';
     case 'game_civs': {

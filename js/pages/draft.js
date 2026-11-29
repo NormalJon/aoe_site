@@ -196,7 +196,7 @@ async function lobby(app, route) {
       el('div', { class: 'stack', style: { marginTop: '8px' } },
         el('div', { class: 'dr-inline' }, el('span', { class: 'muted small' }, 'Best of'), bo),
         ta,
-        el('p', { class: 'muted small', style: { margin: 0 } }, 'One token per step, in order: ', el('code', {}, 'map_ban'), ', ', el('code', {}, 'map_pick'), ', ', el('code', {}, 'civ_ban'), ' or ', el('code', {}, 'civ_pick'), ' followed by ', el('code', {}, ':a'), ' or ', el('code', {}, ':b'), '. Map picks become the series pool (otherwise the unbanned maps are). Civ bans are global. Civ pool picks restrict that player to their pool for the whole series; leave them out and any unbanned civ may be brought to a game.'))));
+        el('p', { class: 'muted small', style: { margin: 0 } }, 'One token per step, in order: ', el('code', {}, 'map_ban'), ', ', el('code', {}, 'map_pick'), ', ', el('code', {}, 'civ_ban'), ' or ', el('code', {}, 'civ_pick'), ' followed by ', el('code', {}, ':a'), ' or ', el('code', {}, ':b'), '. Map picks become the series pool (otherwise the unbanned maps are). A civ ban removes the civ from the other player only. Civ pool picks restrict that player to their pool for the whole series, and a civ in one pool cannot be picked into the other; leave them out and any unbanned civ may be brought to a game.'))));
     // summary + actions
     let summary;
     try { const c = build(); const n = t => c.script.filter(s => s.type === t).length; summary = `Best of ${c.bestOf} · ${n('map_ban')} map bans, ${n('map_pick')} map picks, ${n('civ_ban')} civ bans${n('civ_pick') ? `, ${n('civ_pick')} civ pool picks` : ''} · ${c.mapPool.length} maps in the pool · first to ${D.needWins(c)} wins`; } catch (e) { summary = el('span', { class: 'bad' }, e.message); }
@@ -227,7 +227,7 @@ async function lobby(app, route) {
   }
   function rulesCard() {
     return card('How a series runs', el('ol', { class: 'dr-rules' },
-      el('li', {}, el('strong', {}, 'Draft. '), 'The two sides alternate through the script: map bans, map picks, civ bans and, if the format has them, civ pool picks. A civ ban removes that civilization from the other player only; map bans count for both. A coin flip from the seed decides who starts unless you set it.'),
+      el('li', {}, el('strong', {}, 'Draft. '), 'The two sides alternate through the script: map bans, map picks, civ bans and, if the format has them, civ pool picks. A civ ban removes that civilization from the other player only; map bans count for both. A civilization picked into one pool cannot be picked into the other. A coin flip from the seed decides who starts unless you set it.'),
       el('li', {}, el('strong', {}, 'Map. '), 'Game 1 is played on the first map picked in the draft (the page says who picked it); when the draft picks no maps, a coin flip from the seed names who picks it from the pool. From game 2 on, the loser of the previous game picks from the unplayed maps; the last map left is assigned by itself.'),
       el('li', {}, el('strong', {}, 'Two civs. '), 'Both players pick two civilizations, blind, from everything the opponent has not banned for them (or from their pool). A civ you have already played in this series is out for you. Both pairs are revealed together.'),
       el('li', {}, el('strong', {}, 'Snipe. '), 'Each player removes one of the opponent\'s two, blind. Everyone plays the civ that is left. A sniped civ can be picked again in a later game.'),
@@ -469,14 +469,14 @@ async function room(app, store, route) {
         const byMe = st.civBans[actor].includes(civ), byOpp = st.civBans[opp].includes(civ);   // a ban hits the other player only
         const inPool = st.pools.a.includes(civ) ? 'a' : st.pools.b.includes(civ) ? 'b' : null;
         const banning = step.type === 'civ_ban';
-        const ok = banning ? !byMe && !inPool : !byOpp && !st.pools[actor].includes(civ);
+        const ok = banning ? !byMe && !inPool : !byOpp && !inPool;   // a civ in either pool is taken
         const tag = banning
           ? (byMe ? `${name(actor)} banned it for ${name(opp)}` : byOpp ? `banned for ${name(actor)} · can still be banned back` : inPool ? `${name(inPool)}'s pool` : '')
-          : (byOpp ? `banned for ${name(actor)}` : byMe ? `banned for ${name(opp)} · still open to ${name(actor)}` : inPool ? `${name(inPool)}'s pool` : '');
+          : (inPool ? (inPool === actor ? `${name(inPool)}'s pool` : `taken · ${name(inPool)}'s pool`) : byOpp ? `banned for ${name(actor)}` : byMe ? `banned for ${name(opp)} · still open to ${name(actor)}` : '');
         const banned = banning ? byMe : byOpp;
         return civTile(civ, { cls: `${banned ? 'banned' : ''} ${inPool ? `pool-${inPool}` : ''} ${!ok ? 'off' : ''} ${ok && canAct ? 'live' : ''}`, disabled: !ok || !canAct, tag, onClick: () => act({ t: step.type, side: actor, value: civ }) });
       });
-      return el('div', { class: 'dr-board card' }, head('Civilizations', step.type === 'civ_ban' ? `click a civilization to ban it for ${name(opp)} (${name(actor)} may still play it)` : `click a civilization to add it to ${name(actor)}'s pool`), !canAct ? waitingNote() : null, el('div', { class: 'dr-grid' }, tiles));
+      return el('div', { class: 'dr-board card' }, head('Civilizations', step.type === 'civ_ban' ? `click a civilization to ban it for ${name(opp)} (${name(actor)} may still play it)` : `click a civilization to add it to ${name(actor)}'s pool · a civ in ${name(opp)}'s pool is taken`), !canAct ? waitingNote() : null, el('div', { class: 'dr-grid' }, tiles));
     }
     /* two civs, blind */
     if (step.type === 'game_civs') {
